@@ -1,0 +1,45 @@
+name: Scheduled USGS Quake ETL
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run-etl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install project
+        run: python -m pip install -e ".[dev]"
+      - name: Restore prior analytics database
+        uses: actions/cache/restore@v4
+        with:
+          path: data/usgs_quake.duckdb
+          key: usgs-quake-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            usgs-quake-${{ runner.os }}-${{ github.ref_name }}-
+      - name: Run pipeline
+        run: python -m src.pipeline
+      - name: Save analytics database
+        uses: actions/cache/save@v4
+        with:
+          path: data/usgs_quake.duckdb
+          key: usgs-quake-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
+      - name: Archive database and raw snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: usgs-quake-data-${{ github.run_id }}
+          path: |
+            data/usgs_quake.duckdb
+            data/raw/*.json
+          retention-days: 30
